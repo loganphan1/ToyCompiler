@@ -1,3 +1,5 @@
+#disassembler generated code
+
 Main:
 li $t0,1
 li $t1,100
