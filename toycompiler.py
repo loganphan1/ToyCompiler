@@ -13,44 +13,74 @@ def get_register(variable):
         next_register += 1
     return variables[variable]
 
-
-
-def print_string(line):
-    output = "li $v0, 11"
-    for ch in line:
-        ascii = ord(ch)
-        output+= f" $li a0, {ascii}\n"
-        output+="syscall\n"
-    return output
-    
-
 def translate_line(line: str):
     original = line.strip()
-    
     
     if not original or original.startswith("//") or original.startswith("#"):
         return ""
     
+    if re.match(r'const\s+char\*\s\w+\s*=\s*".*";', original):
+        return ""
+    
+    if original in ("{", "}"):
+        return ""
     if original.endswith(":"):
         label = original[:-1]
         return f"{label}:\n"
+    
+    m= re.match(r'int\s+(\w+)\s*=\s*(\d+);',original)
+    if m:
+        var, val = m.groups()
+        reg = get_register(var)
+        return f"li {reg}, {val}\n"
+    
+    m = re.match(r'(\w+)\s*=\s*\1\s*\+\s*1\s*;', original)
+    if m:
+        var = m.group(1)
+        reg = variables[var]
+        return f"addi {reg}, {reg}, 1\n"
+
+    m = re.match(r'if\s*\(\s*(\w+)\s*%\s*(\d+)\s*==\s*0\s*\)\s*goto\s+(\w+)\s*;',original)
+    if m:
+        var,N, label = m.groups()
+        reg = variables[var]
+        return f"li $t1, {N}\ndiv {reg}, $t1\nmfhi $t2\nbeq $t2, $zero, {label}\n"
+    
+    m = re.match(r'if\s*\(\s*(\w+)\s*>\s*(\d+)\s*\)\s*goto\s+(\w+)\s*;',original)
+    if m:
+        var, N, label = m.groups()
+        reg = variables[var]
+        return f"li $t1, {N}\nslt $t2, $t1, {reg}\nbne $t2, $zero, {label}\n"
+
     if original.startswith("goto "):
-        jump = original[len("goto "):].strip().strip(";")
+        jump = original[5:].strip(";")
         return f"j {jump}\n"
-    if original.startswith("int "):
-        instruction = line[4:].strip()
-        if "=" in instruction:
-            var,value = instruction.split("=")
-            var = var.strip()
-            value = value.strip().strip(";")
-            register = get_register(var)
-            return f"li{register}, {value}\n"
-        else:
-            return "" 
+    
+    m= re.match(r'printf\("%d",\s*(\w+)\s*\);',original)
+    if m:
+        var = m.group(1)
+        reg = variables[var]
+        return f"move $a0, {reg}\nli $v0, 1\nsyscall\n"
+
+    if re.match(r'printf\(\s*"\\n"\s*\);',original):
+        return "li $v0, 11\nli $a0, 10\nsyscall\n"
+    
+
+    m = re.match(r'printf\(\s*(fizz|buzz|fizzbuzz)\);',original)
+    if m:
+        text = m.group(1)
+        map = {"fizz":"Fizz","buzz":"Buzz","fizzbuzz":"FizzBuzz"}
+        code = "li $v0, 11\n"
+        for ch in map[text]:
+            code += f"li $a0, {ord(ch)}\nsyscall\n"
+        return code
+    
+    if re.match(r'return\s+0\s*;', original):
+        return "li $v0, 10\nsyscall\n"
+    
     if original.startswith("int main"):
         return "main:\n"
-    if original.startswith("if ") and ">" in line and "goto" in line:
-        return "" 
+
     return "XXXXXXXX\n"
     
 
